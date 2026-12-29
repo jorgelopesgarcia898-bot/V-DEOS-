@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi Estudio de Vídeos</title>
+<style>
+:root{--bg:#0e0f13;--card:#181a21;--line:#2a2d38;--txt:#eef0f5;--mut:#9aa0ae;--acc:#7c5cff;--ok:#2ecc71;--err:#ff5c7a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:14px 14px 60px}
+h1{font-size:19px;margin:6px 0 4px}
+.sub{font-size:12px;color:var(--mut);margin:0 0 14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:12px}
+label{display:block;font-size:12px;color:var(--mut);margin:0 0 5px;text-transform:uppercase;letter-spacing:.4px}
+input,textarea,select{width:100%;background:#0b0c10;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:11px;font:inherit;font-size:16px}
+textarea{min-height:110px;resize:vertical}
+.row{display:flex;gap:10px}
+.row>*{flex:1;min-width:0}
+button{border:0;border-radius:11px;padding:13px;font:inherit;font-weight:700;color:#fff;background:var(--acc);width:100%}
+button.sec{background:#242733;color:var(--txt)}
+button:disabled{opacity:.5}
+.chk{display:flex;align-items:center;gap:9px;font-size:14px}
+.chk input{width:20px;height:20px;flex:none}
+.hint{font-size:12px;color:var(--mut);margin-top:7px}
+#log{font-size:13px;white-space:pre-wrap;word-break:break-word;color:var(--mut);margin-top:10px}
+#log .e{color:var(--err)}
+video{width:100%;border-radius:12px;margin-top:10px;background:#000}
+a.dl{display:block;text-align:center;margin-top:8px;color:var(--ok);font-weight:700}
+</style>
+</head>
+<body>
+
+<h1>Mi Estudio de Vídeos</h1>
+<p class="sub">Escribes la idea, eliges estilo y te devuelve el vídeo.</p>
+
+<div class="card">
+  <label>Clave API de Venice</label>
+  <input id="key" type="password" placeholder="pega aquí tu clave">
+  <div class="row" style="margin-top:8px">
+    <button class="sec" onclick="saveKey()">Guardar clave</button>
+    <button class="sec" onclick="borrarClave()">Borrar</button>
+  </div>
+  <p class="hint">Se guarda solo en tu teléfono.</p>
+</div>
+
+<div class="card">
+  <label>Tu idea o guión</label>
+  <textarea id="idea" placeholder="Ej: en este pueblo todos se bañan excepto yo"></textarea>
+  <div class="row" style="margin-top:10px">
+    <div>
+      <label>Estilo</label>
+      <select id="style">
+        <option value="roblox">Roblox</option>
+        <option value="minecraft">Minecraft</option>
+        <option value="anime">Anime</option>
+        <option value="3d">3D tipo Pixar</option>
+        <option value="real">Realista cine</option>
+        <option value="terror">Terror found-footage</option>
+      </select>
+    </div>
+    <div>
+      <label>Formato</label>
+      <select id="ar">
+        <option value="9:16">Vertical 9:16</option>
+        <option value="16:9">Horizontal 16:9</option>
+        <option value="1:1">Cuadrado 1:1</option>
+      </select>
+    </div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <div>
+      <label>Duración</label>
+      <select id="dur">
+        <option>5</option><option>8</option><option selected>10</option>
+        <option>15</option><option>30</option>
+      </select>
+    </div>
+    <div>
+      <label>Modelo</label>
+      <select id="model">
+        <option value="seedance-2-5">Seedance 2.5</option>
+        <option value="seedance-2-6">Seedance 2.6</option>
+        <option value="wan-3-0">Wan 3.0</option>
+        <option value="veo3-1-full">Veo 3.1</option>
+      </select>
+    </div>
+  </div>
+  <div class="chk" style="margin-top:12px">
+    <input id="dial" type="checkbox" checked>
+    <span>Añadir diálogos y subtítulos</span>
+  </div>
+  <button style="margin-top:12px" id="go" onclick="generar()">Generar vídeo</button>
+  <button class="sec" style="margin-top:8px" onclick="copiarPrompt()">Copiar prompt (para pegarlo en Venice)</button>
+  <div id="log"></div>
+</div>
+
+<div class="card">
+  <label>Resultado</label>
+  <div id="out"><p class="hint">Aquí saldrá tu vídeo.</p></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const API = 'https://api.venice.ai/api/v1';
+const STYLES = {
+  roblox: 'Estilo Roblox: personajes blocky con cabeza cúbica, extremidades rectangulares, ojos y boca 2D, render 3D limpio tipo Roblox Studio, colores saturados, animación cartoon fluida, iluminación de estudio.',
+  minecraft: 'Estilo Minecraft: voxels cuadrados, texturas pixeladas, iluminación por bloques, animación tipo videojuego.',
+  anime: 'Estilo anime moderno: líneas limpias, cel shading, colores vivos, expresiones exageradas, fondos detallados.',
+  '3d': 'Estilo 3D tipo Pixar: personajes redondeados, materiales suaves, iluminación cinematográfica cálida, gran detalle.',
+  real: 'Estilo realista de cine: lente 35mm, profundidad de campo corta, luz natural, color grading teal-orange, movimiento de cámara estabilizado.',
+  terror: 'Estilo found-footage de terror: cámara en mano inestable, grano, VHS, luz tenue, sombras profundas, sonido ambiente tenso.'
+};
+
+$('key').value = localStorage.getItem('vk') || '';
+
+function saveKey(){ localStorage.setItem('vk', $('key').value.trim()); log('Clave guardada.'); }
+function borrarClave(){ localStorage.removeItem('vk'); $('key').value=''; log('Clave borrada.'); }
+function log(t, err){ const d=document.createElement('div'); if(err) d.className='e'; d.textContent=t; $('log').appendChild(d); }
+
+function buildPrompt(){
+  const idea = $('idea').value.trim();
+  const dur = +$('dur').value;
+  const st = STYLES[$('style').value];
+  const ar = $('ar').value;
+  const m = [0, .15, .4, .7, 1].map(p => Math.round(dur * p));
+  const dial = $('dial').checked;
+  return [
+    'IDEA: ' + idea,
+    '',
+    'ESTILO VISUAL: ' + st,
+    'FORMATO: ' + ar + ', ' + dur + ' segundos, ritmo rápido de edición vertical.',
+    'EDICIÓN: cortes secos al ritmo de la música, whip pan, zooms de impacto, texto grande en pantalla estilo meme, color grading saturado, grano sutil, sonido de fondo alegre.',
+    '',
+    'ESTRUCTURA:',
+    m[0] + 's-' + m[1] + 's: GANCHO. Plano general rápido del pueblo, la cámara entra volando, texto grande en pantalla con la premisa.',
+    m[1] + 's-' + m[2] + 's: DESARROLLO. Se ven vecinos bañándose felices en tinas y duchas exteriores; el protagonista pasa caminando sucio y orgulloso.',
+    m[2] + 's-' + m[3] + 's: GAG. Reacción de asco de los vecinos, primer plano del protagonista encogiéndose de hombros, zoom brusco a su cara.',
+    m[3] + 's-' + m[4] + 's: REMATE. El protagonista se aleja por la calle, texto final y freeze frame con la música cortándose.',
+    '',
+    dial ? 'DIÁLOGO: frases cortas en español, naturales y graciosas, con subtítulos grandes centrados abajo.' : 'SIN diálogo: solo música y efectos.',
+    'AUDIO: música alegre de fondo, efectos de salpicaduras, pasos y ambiente del pueblo.',
+    'SIN marcas de agua, SIN texto raro, personajes consistentes en todos los planos.'
+  ].join('\n');
+}
+
+async function copiarPrompt(){
+  const p = buildPrompt();
+  try { await navigator.clipboard.writeText(p); log('Prompt copiado. Pégalo en Venice > Vídeo.'); }
+  catch(e){ log('No se pudo copiar, aquí está:\n' + p, true); }
+}
+
+function buscarUrl(o){
+  if (!o) return null;
+  if (typeof o === 'string') return o.startsWith('http') && /\.(mp4|webm|mov)/i.test(o) ? o : null;
+  if (typeof o === 'object') for (const k in o){ const r = buscarUrl(o[k]); if (r) return r; }
+  return null;
+}
+
+async function generar(){
+  const key = $('key').value.trim();
+  const idea = $('idea').value.trim();
+  if (!key) return log('Falta la clave API.', true);
+  if (!idea) return log('Escribe primero tu idea.', true);
+
+  $('go').disabled = true;
+  $('log').innerHTML = '';
+  $('out').innerHTML = '<p class="hint">Generando... puede tardar varios minutos.</p>';
+
+  const body = {
+    model: $('model').value,
+    prompt: buildPrompt(),
+    duration: $('dur').value + 's',
+    aspect_ratio: $('ar').value
+  };
+
+  try {
+    log('Enviando a la cola...');
+    const r = await fetch(API + '/video/queue', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+      body: JSON.stringify(body)
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((data && (data.error || data.message)) || ('Error ' + r.status + ' ' + JSON.stringify(data)));
+    const id = data.request_id || data.id || data.video_id || (data.data && data.data.id);
+    if (!id) throw new Error('Sin identificador: ' + JSON.stringify(data));
+
+    log('En cola. Esperando...');
+    for (let i = 0; i < 150; i++){
+      await new Promise(res => setTimeout(res, 6000));
+      const p = await fetch(API + '/video/retrieve?id=' + encodeURIComponent(id), {
+        headers: { 'Authorization': 'Bearer ' + key }
+      });
+      const j = await p.json().catch(() => ({}));
+      const st = (j.status || j.state || '').toString().toLowerCase();
+      if (st) log('Estado: ' + st);
+      const url = buscarUrl(j);
+      if (url){
+        $('out').innerHTML = '<video src="' + url + '" controls playsinline></video><a class="dl" href="' + url + '" target="_blank" download>Descargar vídeo</a>';
+        log('¡Listo!');
+        $('go').disabled = false;
+        return;
+      }
+      if (/fail|error|cancel/.test(st)) throw new Error('Falló: ' + JSON.stringify(j));
+    }
+    throw new Error('Tardó demasiado. Revisa más tarde.');
+  } catch (e) {
+    log('ERROR: ' + e.message, true);
+    $('out').innerHTML = '<p class="hint">No salió. Usa "Copiar prompt" y pégalo en Venice.</p>';
+  }
+  $('go').disabled = false;
+}
+</script>
+</body>
+</html>
