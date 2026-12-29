@@ -7,13 +7,13 @@
 <style>
 :root{--bg:#0e0f13;--card:#181a21;--line:#2a2d38;--txt:#eef0f5;--mut:#9aa0ae;--acc:#7c5cff;--ok:#2ecc71;--err:#ff5c7a}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:14px 14px 60px}
+body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:14px 14px 60px;max-width:620px;margin:0 auto}
 h1{font-size:19px;margin:6px 0 4px}
 .sub{font-size:12px;color:var(--mut);margin:0 0 14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px;margin-bottom:12px}
 label{display:block;font-size:12px;color:var(--mut);margin:0 0 5px;text-transform:uppercase;letter-spacing:.4px}
 input,textarea,select{width:100%;background:#0b0c10;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:11px;font:inherit;font-size:16px}
-textarea{min-height:110px;resize:vertical}
+textarea{min-height:100px;resize:vertical}
 .row{display:flex;gap:10px}
 .row>*{flex:1;min-width:0}
 button{border:0;border-radius:11px;padding:13px;font:inherit;font-weight:700;color:#fff;background:var(--acc);width:100%}
@@ -22,8 +22,10 @@ button:disabled{opacity:.5}
 .chk{display:flex;align-items:center;gap:9px;font-size:14px}
 .chk input{width:20px;height:20px;flex:none}
 .hint{font-size:12px;color:var(--mut);margin-top:7px}
-#log{font-size:13px;white-space:pre-wrap;word-break:break-word;color:var(--mut);margin-top:10px}
+.precio{font-size:12px;color:var(--ok);margin-top:8px;font-weight:700}
+#log{font-size:13px;white-space:pre-wrap;word-break:break-word;color:var(--mut);margin-top:10px;max-height:170px;overflow:auto}
 #log .e{color:var(--err)}
+#log .o{color:var(--ok)}
 video{width:100%;border-radius:12px;margin-top:10px;background:#000}
 a.dl{display:block;text-align:center;margin-top:8px;color:var(--ok);font-weight:700}
 </style>
@@ -71,24 +73,21 @@ a.dl{display:block;text-align:center;margin-top:8px;color:var(--ok);font-weight:
     <div>
       <label>Duración</label>
       <select id="dur">
-        <option>5</option><option>8</option><option selected>10</option>
-        <option>15</option><option>30</option>
+        <option value="5" selected>5 s</option>
+        <option value="8">8 s</option>
+        <option value="10">10 s</option>
       </select>
     </div>
     <div>
       <label>Modelo</label>
-      <select id="model">
-        <option value="seedance-2-5">Seedance 2.5</option>
-        <option value="seedance-2-6">Seedance 2.6</option>
-        <option value="wan-3-0">Wan 3.0</option>
-        <option value="veo3-1-full">Veo 3.1</option>
-      </select>
+      <select id="model" onchange="pintarPrecio()"></select>
     </div>
   </div>
   <div class="chk" style="margin-top:12px">
     <input id="dial" type="checkbox" checked>
     <span>Añadir diálogos y subtítulos</span>
   </div>
+  <p class="precio" id="precio"></p>
   <button style="margin-top:12px" id="go" onclick="generar()">Generar vídeo</button>
   <button class="sec" style="margin-top:8px" onclick="copiarPrompt()">Copiar prompt (para pegarlo en Venice)</button>
   <div id="log"></div>
@@ -102,114 +101,50 @@ a.dl{display:block;text-align:center;margin-top:8px;color:var(--ok);font-weight:
 <script>
 const $ = id => document.getElementById(id);
 const API = 'https://api.venice.ai/api/v1';
-const STYLES = {
-  roblox: 'Estilo Roblox: personajes blocky con cabeza cúbica, extremidades rectangulares, ojos y boca 2D, render 3D limpio tipo Roblox Studio, colores saturados, animación cartoon fluida, iluminación de estudio.',
-  minecraft: 'Estilo Minecraft: voxels cuadrados, texturas pixeladas, iluminación por bloques, animación tipo videojuego.',
-  anime: 'Estilo anime moderno: líneas limpias, cel shading, colores vivos, expresiones exageradas, fondos detallados.',
-  '3d': 'Estilo 3D tipo Pixar: personajes redondeados, materiales suaves, iluminación cinematográfica cálida, gran detalle.',
-  real: 'Estilo realista de cine: lente 35mm, profundidad de campo corta, luz natural, color grading teal-orange, movimiento de cámara estabilizado.',
-  terror: 'Estilo found-footage de terror: cámara en mano inestable, grano, VHS, luz tenue, sombras profundas, sonido ambiente tenso.'
+
+/* modelos ordenados del más barato al más caro, con su precio por segundo */
+const MODELOS = [
+  { id:'longcat-distilled-text-to-video',    nom:'Longcat Distilled',  pps:0.0177 },
+  { id:'grok-imagine-1-5-lite-text-to-video',nom:'Grok Lite',          pps:0.024  },
+  { id:'minimax-h3-hyper-text-to-video',     nom:'MiniMax Hyper',      pps:0.0305 },
+  { id:'pixverse-c1-text-to-video',          nom:'PixVerse C1',        pps:0.0333 },
+  { id:'minimax-h3-chili-text-to-video',     nom:'MiniMax Chili',      pps:0.0347 },
+  { id:'minimax-h3-max-text-to-video',       nom:'MiniMax H3 Max',     pps:0.06   },
+  { id:'kling-v4-5-preview-text-to-video',   nom:'Kling 4.5',          pps:0.0613 },
+  { id:'wan-3-0-text-to-video',              nom:'Wan 3.0',            pps:0.065  },
+  { id:'seedance-2-5-flash-text-to-video-basic', nom:'Seedance 2.5 Flash', pps:0.0879 },
+  { id:'veo3.1-fast-text-to-video',          nom:'Veo 3.1 Fast',       pps:0.11   }
+];
+
+const ESTILOS = {
+  roblox:'Estilo Roblox: personajes blocky con cabeza cúbica, extremidades rectangulares, ojos y boca 2D, render 3D limpio tipo Roblox Studio, colores saturados, animación cartoon fluida, iluminación de estudio.',
+  minecraft:'Estilo Minecraft: voxels cuadrados, texturas pixeladas, iluminación por bloques, animación tipo videojuego.',
+  anime:'Estilo anime moderno: líneas limpias, cel shading, colores vivos, expresiones exageradas, fondos detallados.',
+  '3d':'Estilo 3D tipo Pixar: personajes redondeados, materiales suaves, iluminación cinematográfica cálida, gran detalle.',
+  real:'Estilo realista de cine: lente 35mm, profundidad de campo corta, luz natural, color grading teal-orange, movimiento de cámara estabilizado.',
+  terror:'Estilo found-footage de terror: cámara en mano inestable, grano, VHS, luz tenue, sombras profundas, sonido ambiente tenso.'
 };
 
-$('key').value = localStorage.getItem('vk') || '';
+/* rellenar el selector de modelos */
+MODELOS.forEach((m,i) => {
+  const o = document.createElement('option');
+  o.value = m.id;
+  o.textContent = m.nom;
+  if (i === 1) o.selected = true;
+  $('model').appendChild(o);
+});
 
+$('key').value = localStorage.getItem('vk') || '';
+$('dur').onchange = pintarPrecio;
+pintarPrecio();
+
+function precioDe(id){
+  const m = MODELOS.find(x => x.id === id);
+  return m ? m.pps * (+$('dur').value) : 0;
+}
+function pintarPrecio(){
+  $('precio').textContent = 'Coste aprox. de esta toma: $' + precioDe($('model').value).toFixed(3);
+}
 function saveKey(){ localStorage.setItem('vk', $('key').value.trim()); log('Clave guardada.'); }
 function borrarClave(){ localStorage.removeItem('vk'); $('key').value=''; log('Clave borrada.'); }
-function log(t, err){ const d=document.createElement('div'); if(err) d.className='e'; d.textContent=t; $('log').appendChild(d); }
-
-function buildPrompt(){
-  const idea = $('idea').value.trim();
-  const dur = +$('dur').value;
-  const st = STYLES[$('style').value];
-  const ar = $('ar').value;
-  const m = [0, .15, .4, .7, 1].map(p => Math.round(dur * p));
-  const dial = $('dial').checked;
-  return [
-    'IDEA: ' + idea,
-    '',
-    'ESTILO VISUAL: ' + st,
-    'FORMATO: ' + ar + ', ' + dur + ' segundos, ritmo rápido de edición vertical.',
-    'EDICIÓN: cortes secos al ritmo de la música, whip pan, zooms de impacto, texto grande en pantalla estilo meme, color grading saturado, grano sutil, sonido de fondo alegre.',
-    '',
-    'ESTRUCTURA:',
-    m[0] + 's-' + m[1] + 's: GANCHO. Plano general rápido del pueblo, la cámara entra volando, texto grande en pantalla con la premisa.',
-    m[1] + 's-' + m[2] + 's: DESARROLLO. Se ven vecinos bañándose felices en tinas y duchas exteriores; el protagonista pasa caminando sucio y orgulloso.',
-    m[2] + 's-' + m[3] + 's: GAG. Reacción de asco de los vecinos, primer plano del protagonista encogiéndose de hombros, zoom brusco a su cara.',
-    m[3] + 's-' + m[4] + 's: REMATE. El protagonista se aleja por la calle, texto final y freeze frame con la música cortándose.',
-    '',
-    dial ? 'DIÁLOGO: frases cortas en español, naturales y graciosas, con subtítulos grandes centrados abajo.' : 'SIN diálogo: solo música y efectos.',
-    'AUDIO: música alegre de fondo, efectos de salpicaduras, pasos y ambiente del pueblo.',
-    'SIN marcas de agua, SIN texto raro, personajes consistentes en todos los planos.'
-  ].join('\n');
-}
-
-async function copiarPrompt(){
-  const p = buildPrompt();
-  try { await navigator.clipboard.writeText(p); log('Prompt copiado. Pégalo en Venice > Vídeo.'); }
-  catch(e){ log('No se pudo copiar, aquí está:\n' + p, true); }
-}
-
-function buscarUrl(o){
-  if (!o) return null;
-  if (typeof o === 'string') return o.startsWith('http') && /\.(mp4|webm|mov)/i.test(o) ? o : null;
-  if (typeof o === 'object') for (const k in o){ const r = buscarUrl(o[k]); if (r) return r; }
-  return null;
-}
-
-async function generar(){
-  const key = $('key').value.trim();
-  const idea = $('idea').value.trim();
-  if (!key) return log('Falta la clave API.', true);
-  if (!idea) return log('Escribe primero tu idea.', true);
-
-  $('go').disabled = true;
-  $('log').innerHTML = '';
-  $('out').innerHTML = '<p class="hint">Generando... puede tardar varios minutos.</p>';
-
-  const body = {
-    model: $('model').value,
-    prompt: buildPrompt(),
-    duration: $('dur').value + 's',
-    aspect_ratio: $('ar').value
-  };
-
-  try {
-    log('Enviando a la cola...');
-    const r = await fetch(API + '/video/queue', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
-      body: JSON.stringify(body)
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error((data && (data.error || data.message)) || ('Error ' + r.status + ' ' + JSON.stringify(data)));
-    const id = data.request_id || data.id || data.video_id || (data.data && data.data.id);
-    if (!id) throw new Error('Sin identificador: ' + JSON.stringify(data));
-
-    log('En cola. Esperando...');
-    for (let i = 0; i < 150; i++){
-      await new Promise(res => setTimeout(res, 6000));
-      const p = await fetch(API + '/video/retrieve?id=' + encodeURIComponent(id), {
-        headers: { 'Authorization': 'Bearer ' + key }
-      });
-      const j = await p.json().catch(() => ({}));
-      const st = (j.status || j.state || '').toString().toLowerCase();
-      if (st) log('Estado: ' + st);
-      const url = buscarUrl(j);
-      if (url){
-        $('out').innerHTML = '<video src="' + url + '" controls playsinline></video><a class="dl" href="' + url + '" target="_blank" download>Descargar vídeo</a>';
-        log('¡Listo!');
-        $('go').disabled = false;
-        return;
-      }
-      if (/fail|error|cancel/.test(st)) throw new Error('Falló: ' + JSON.stringify(j));
-    }
-    throw new Error('Tardó demasiado. Revisa más tarde.');
-  } catch (e) {
-    log('ERROR: ' + e.message, true);
-    $('out').innerHTML = '<p class="hint">No salió. Usa "Copiar prompt" y pégalo en Venice.</p>';
-  }
-  $('go').disabled = false;
-}
-</script>
-</body>
-</html>
+function log(t, cls){ const d=document.createElement('div'); if(cls) d.className=
